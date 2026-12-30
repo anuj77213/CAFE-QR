@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cafe-QR</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="pwa-192x192.png"><meta name="theme-color" content="#2b1810">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#faf5ee;--side:#2b1810;--hover:#3d2418;--ink:#241610;--muted:#6e584b;--l:#e8ddd0;--a:#c8641f;--soft:#fbefe5}
+*{box-sizing:border-box;font:500 15px "DM Sans",system-ui,sans-serif}body{margin:0;background:var(--bg);color:var(--ink);padding-bottom:80px}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--l);padding:14px;font:700 20px "Bricolage Grotesque",system-ui,sans-serif}
+main{padding:14px;max-width:700px;margin:auto}b{font-weight:700}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;padding:8px;background:var(--side)}
+nav button{flex:1;border:0;background:none;color:#f5ece2;padding:10px 2px}nav button.on{background:var(--a);color:#fff}
+button,input{border:1px solid var(--l);border-radius:12px;padding:10px 12px;min-height:42px;background:#fff;color:var(--ink)}
+button:focus-visible,input:focus{outline:2px solid var(--a)}.p{background:var(--a);border-color:var(--a);color:#fff;width:100%;margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#fff;border:1px solid var(--l);border-radius:16px;padding:14px;margin-bottom:10px;box-shadow:0 1px 2px #2b18100d}
+input{width:100%;margin-top:8px}#print{display:none}
+@media(min-width:768px){body{padding:0 0 0 224px}nav{right:auto;top:0;width:224px;flex-direction:column;padding:12px}nav button{flex:none;text-align:left;padding:10px 12px}nav button:hover:not(.on){background:var(--hover)}}
+@media print{body{padding:0}body>*{display:none}#print{display:block;width:58mm;white-space:pre-wrap;font:12px monospace}}
+</style></head><body>
+<header id="head"></header><main id="m"></main><nav id="n"></nav><pre id="print"></pre>
+<script>
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+let db=load('cafeqr',{name:'Cafe-QR',gst:5,menu:[{n:'Masala Chai',p:20},{n:'Coffee',p:60},{n:'Sandwich',p:90}],orders:[]}),cart={},tab='Bill';
+const save=()=>localStorage.setItem('cafeqr',JSON.stringify(db));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const rs=x=>'₹'+x.toFixed(2);
+const totals=items=>{const sub=items.reduce((s,i)=>s+i.p*i.q,0),tax=Math.round(sub*db.gst)/100;return{sub,tax,total:sub+tax}};
+const items=()=>Object.entries(cart).map(([i,q])=>({...db.menu[i],q}));
+function add(i,d){cart[i]=(cart[i]||0)+d;if(cart[i]<1)delete cart[i];draw()}
+function order(){const it=items();if(!it.length)return alert('Pehle item add karo');
+ db.orders.unshift({no:db.orders.length+1,at:Date.now(),table:document.getElementById('table').value,items:it,...totals(it),paid:false});save();cart={};tab='Orders';draw()}
+function slip(i,kot){const o=db.orders[i];
+ let t=`${db.name}\n${kot?'KOT':'BILL'} #${o.no}  ${o.table?'Table '+o.table:''}\n${new Date(o.at).toLocaleString()}\n----------------\n`;
+ t+=o.items.map(x=>`${x.n} x${x.q}${kot?'':'  '+rs(x.p*x.q)}`).join('\n');
+ if(!kot)t+=`\n----------------\nSubtotal ${rs(o.sub)}\nGST ${rs(o.tax)}\nTotal ${rs(o.total)}`;
+ document.getElementById('print').textContent=t;window.print()}
+function pay(i){db.orders[i].paid=true;save();draw()}
+function addMenu(){const n=document.getElementById('in').value.trim(),p=+document.getElementById('ip').value;if(!n||!(p>0))return alert('Naam aur sahi price likho');db.menu.push({n,p});save();draw()}
+function del(i){if(confirm('Delete karein?')){db.menu.splice(i,1);cart={};save();draw()}}
+function setting(){db.name=document.getElementById('sn').value.trim()||'Cafe-QR';db.gst=Math.max(0,+document.getElementById('sg').value||0);save();draw()}
+const views={
+Bill(){const t=totals(items());return db.menu.map((x,i)=>`<div class="row"><span>${esc(x.n)}<br>${rs(x.p)}</span><span><button onclick="add(${i},-1)">−</button> ${cart[i]||0} <button onclick="add(${i},1)">+</button></span></div>`).join('')+
+ `<input id="table" placeholder="Table number"><p>Subtotal ${rs(t.sub)}<br>GST ${db.gst}% ${rs(t.tax)}<br><b>Total ${rs(t.total)}</b></p><button class="p" onclick="order()">Order save karo</button>`},
+Orders(){return db.orders.map((o,i)=>`<div class="row"><span>#${o.no} ${o.table?'Table '+esc(o.table):''}<br><b>${rs(o.total)}</b> ${o.paid?'Paid':'Pending'}</span><span><button onclick="slip(${i},1)">KOT</button> <button onclick="slip(${i})">Bill</button> ${o.paid?'':`<button onclick="pay(${i})">Paid</button>`}</span></div>`).join('')||'Abhi koi order nahi. Bill tab se banao.'},
+Menu(){return db.menu.map((x,i)=>`<div class="row"><span>${esc(x.n)} ${rs(x.p)}</span><button onclick="del(${i})">Delete</button></div>`).join('')+'<input id="in" placeholder="Item ka naam"><input id="ip" type="number" placeholder="Price"><button class="p" onclick="addMenu()">Item add karo</button>'},
+Report(){const paid=db.orders.filter(o=>o.paid),today=paid.filter(o=>new Date(o.at).toDateString()===new Date().toDateString()),sum=a=>rs(a.reduce((s,o)=>s+o.total,0));
+ return `<p>Aaj ki sale: <b>${sum(today)}</b> (${today.length} bill)</p><p>Total sale: <b>${sum(paid)}</b> (${paid.length} bill)</p>`},
+Settings(){return `<input id="sn" value="${esc(db.name)}" placeholder="Cafe ka naam"><input id="sg" type="number" value="${db.gst}" placeholder="GST %"><button class="p" onclick="setting()">Save karo</button>`}};
+function draw(){const keep=document.getElementById('table')?.value;
+ document.getElementById('head').textContent=db.name;document.getElementById('m').innerHTML=views[tab]();
+ if(keep&&document.getElementById('table'))document.getElementById('table').value=keep;
+ document.getElementById('n').innerHTML=Object.keys(views).map(v=>`<button class="${v===tab?'on':''}" onclick="tab='${v}';draw()">${v}</button>`).join('')}
+draw();
+if("serviceWorker" in navigator&&location.protocol==="https:"&&!window.Capacitor)navigator.serviceWorker.register("sw.js");
+</script></body></html>
